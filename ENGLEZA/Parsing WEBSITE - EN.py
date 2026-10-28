@@ -233,18 +233,68 @@ def verifica_steaguri(text_html, cale_fisier_html, limba):
 _INDEX_INVERS = {}
 
 
+# Indexul steagurilor se pastreaza pe disc: la urmatoarea rulare se recitesc DOAR paginile modificate.
+# (fara el, fiecare rulare citea toate cele ~1900 de pagini din Principal - la "rece" dura minute)
+_CACHE_STEAGURI = os.path.join(os.environ.get('LOCALAPPDATA') or os.path.expanduser('~'),
+                               'ParsingWebsite', 'steaguri_cache.json')
+
+
+def _progres(text):
+    """Scrie direct in fereastra CMD (merge si cand output-ul scriptului e redirectionat in fisier)."""
+    try:
+        with open('CON', 'w', encoding='utf-8') as con:
+            con.write(text)
+            con.flush()
+    except Exception:
+        pass
+
+
+def _index_steaguri(alta):
+    """{nume_fisier: (link_ro, link_en)} pentru Principal\\<alta>, cu cache pe disc dupa data/marimea fisierului."""
+    import json as _json
+    try:
+        with open(_CACHE_STEAGURI, encoding='utf-8') as fh:
+            cache = _json.load(fh)
+    except Exception:
+        cache = {}
+    sectiune = cache.get(alta, {})
+    d = os.path.join(PRINCIPAL_ROOT, alta)
+    intrari = [e for e in os.scandir(d) if e.name.endswith('.html') and e.is_file()]
+    nou, recitite = {}, 0
+    for e in intrari:
+        st = e.stat()
+        semn = [st.st_mtime_ns, st.st_size]
+        vechi = sectiune.get(e.name)
+        if vechi and vechi[0] == semn:
+            nou[e.name] = vechi
+            continue
+        recitite += 1
+        if recitite == 1 or recitite % 100 == 0:
+            _progres('\r  [steaguri] citesc paginile modificate din Principal\\{}: {}...   '.format(alta, recitite))
+        nou[e.name] = [semn, list(_steaguri_fisier(e.path))]
+    if recitite:
+        _progres('\r  [steaguri] Principal\\{}: {} pagini recitite din {} (restul din cache)        \n'.format(alta, recitite, len(intrari)))
+        cache[alta] = nou
+        try:
+            os.makedirs(os.path.dirname(_CACHE_STEAGURI), exist_ok=True)
+            tmp = _CACHE_STEAGURI + '.tmp'
+            with open(tmp, 'w', encoding='utf-8') as fh:
+                _json.dump(cache, fh)
+            os.replace(tmp, _CACHE_STEAGURI)
+        except Exception:
+            pass
+    return {nume: tuple(v[1]) for nume, v in nou.items()}
+
+
 def _cine_trimite_la(limba, nume):
     """Paginile din cealalta limba (din Principal) al caror steag duce la pagina (limba, nume)."""
     alta = 'en' if limba == 'ro' else 'ro'
     if alta not in _INDEX_INVERS:
         idx = {}
-        d = os.path.join(PRINCIPAL_ROOT, alta)
-        for g in os.listdir(d):
-            if g.endswith('.html'):
-                s_ro, s_en = _steaguri_fisier(os.path.join(d, g))
-                tinta = s_en if alta == 'ro' else s_ro
-                if tinta:
-                    idx.setdefault(tinta, []).append(g)
+        for g, (s_ro, s_en) in _index_steaguri(alta).items():
+            tinta = s_en if alta == 'ro' else s_ro
+            if tinta:
+                idx.setdefault(tinta, []).append(g)
         _INDEX_INVERS[alta] = idx
     url = "https://neculaifantanaru.com/" + ("en/" if limba == 'en' else "") + nume
     return _INDEX_INVERS[alta].get(url, [])

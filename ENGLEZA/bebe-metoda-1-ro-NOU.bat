@@ -33,17 +33,16 @@ for /L %%i in (0,1,11) do (
     echo ============================================================
     echo Rulare script !nr! din %total%: !SCRIPTS[%%i]!
     echo ============================================================
-    echo [RULEAZA] Output-ul apare cand scriptul termina...
 
     >> "%NEW_LOG_FILE%" echo.
     >> "%NEW_LOG_FILE%" echo ============================================================
     >> "%NEW_LOG_FILE%" echo SCRIPT !nr! din %total%: !SCRIPTS[%%i]!
     >> "%NEW_LOG_FILE%" echo ============================================================
 
-    "%PYTHON_PATH%" "!SCRIPTS[%%i]!" > "%OUT_TMP%" 2>&1
+    REM output-ul apare imediat in CMD si se salveaza si in log
+    "%PYTHON_PATH%" "e:\Carte\BB\17 - Site Leadership\alte\Ionel Balauta\Aryeht\Task 1 - Traduce tot site-ul\Doar Google Web\Andreea\Meditatii\Sedinta 18\ruleaza_live.py" "!SCRIPTS[%%i]!" "%OUT_TMP%"
     set RC=!ERRORLEVEL!
 
-    type "%OUT_TMP%"
     type "%OUT_TMP%" >> "%NEW_LOG_FILE%"
 
     if !RC! NEQ 0 (
